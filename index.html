@@ -1,0 +1,523 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Focus Desk</title>
+<style>
+  :root{
+    --bg:#f7f5f0; --card:#fffdf9; --soft:#efece4; --text:#22201c; --muted:#6d685f;
+    --line:#e3ded3; --accent:#5b54d6; --on-accent:#fff; --low:#2f7d55; --med:#9a6500; --high:#c0392f;
+    --shadow:0 1px 2px #0000000d,0 8px 24px #0000000d;
+    --spring:cubic-bezier(.34,1.56,.64,1); color-scheme:light;
+  }
+  :root[data-theme="dark"]{
+    --bg:#121216; --card:#1c1c22; --soft:#26262e; --text:#eeecf4; --muted:#a19eac;
+    --line:#31313b; --accent:#9d97ff; --on-accent:#14121f; --low:#6fd39b; --med:#f0b955; --high:#ff8d82;
+    --shadow:0 1px 2px #0006,0 10px 30px #0005; color-scheme:dark;
+  }
+  *{box-sizing:border-box}
+  [hidden]{display:none!important}
+  body{margin:0;background:var(--bg);color:var(--text);line-height:1.5;
+    font-family:"Plus Jakarta Sans",Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+    transition:background-color .3s,color .3s}
+  .wrap{max-width:680px;margin:0 auto;padding:24px 16px 48px}
+  header{display:flex;align-items:center;gap:14px;margin-bottom:20px}
+  header h1{font-size:1.45rem;margin:0;letter-spacing:-.02em}
+  header p,footer{margin:0;color:var(--muted);font-size:.85rem}
+  .grow{flex:1;min-width:0}
+
+  /* Controls */
+  button,input,select{font:inherit;color:inherit}
+  button{border:1px solid var(--line);background:var(--card);border-radius:10px;padding:8px 12px;cursor:pointer;
+    transition:transform .25s var(--spring),background-color .2s,border-color .2s}
+  button:hover{transform:translateY(-1px);border-color:var(--accent)}
+  button:active{transform:scale(.94)}
+  button:disabled{opacity:.3;cursor:default;transform:none}
+  input,select{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:9px 12px;min-width:0}
+  :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+  .primary{background:var(--accent);border-color:var(--accent);color:var(--on-accent);font-weight:600}
+
+  /* Progress ring */
+  .ring{position:relative;width:64px;height:64px;flex:none}
+  .ring svg{transform:rotate(-90deg)}
+  .ring circle{fill:none;stroke-width:6;stroke:var(--soft)}
+  .ring .val{stroke:var(--accent);stroke-linecap:round;stroke-dasharray:100;stroke-dashoffset:100;transition:stroke-dashoffset .6s ease}
+  .ring span{position:absolute;inset:0;display:grid;place-items:center;font-size:.8rem;font-weight:700}
+
+  .row{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+  .row>input{flex:1 1 180px}
+  #search{width:100%}
+  .chip[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+
+  /* Items */
+  ul{list-style:none;margin:0;padding:0}
+  li{display:flex;align-items:center;gap:10px;background:var(--card);border:1px solid var(--line);border-radius:14px;
+    padding:10px 12px;margin-bottom:8px;box-shadow:var(--shadow);overflow:hidden}
+  li.over{border-color:var(--accent)}
+  li.dragging{opacity:.4}
+  .check{width:26px;height:26px;flex:none;padding:0;border:2px solid var(--muted);border-radius:8px;display:grid;place-items:center}
+  .check path{fill:none;stroke:var(--on-accent);stroke-width:3;stroke-linecap:round;stroke-linejoin:round;
+    stroke-dasharray:1;stroke-dashoffset:1;opacity:0;transition:stroke-dashoffset .35s ease,opacity .1s .25s}
+  .done .check{background:var(--accent);border-color:var(--accent)}
+  .done .check path{stroke-dashoffset:0;opacity:1;transition:stroke-dashoffset .35s ease .05s}
+  .text{overflow-wrap:anywhere;transition:color .3s}
+  .done .text{color:var(--muted);text-decoration:line-through}
+  .meta{display:flex;gap:8px;font-size:.75rem;color:var(--muted);font-weight:600}
+  .p-Low{color:var(--low)} .p-Medium{color:var(--med)} .p-High{color:var(--high)}
+  .actions{display:flex;flex:none}
+  .actions button{border:0;background:none;padding:4px 7px;color:var(--muted)}
+  .edit{display:flex;flex-wrap:wrap;gap:6px}
+  .edit input{flex:1 1 100%}
+  .empty{text-align:center;color:var(--muted);padding:28px 8px}
+
+  .tools{display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;align-items:center;margin-top:16px;font-size:.85rem}
+  footer{text-align:center;margin-top:24px}
+  #toast{position:fixed;left:50%;bottom:16px;transform:translate(-50%,150%);opacity:0;visibility:hidden;display:flex;gap:12px;
+    align-items:center;background:var(--text);color:var(--bg);padding:10px 14px;border-radius:12px;width:max-content;max-width:92vw;
+    transition:.3s var(--spring);z-index:5}
+  #toast.show{transform:translate(-50%,0);opacity:1;visibility:visible}
+  #toast button{background:none;color:inherit;font-weight:700}
+  canvas{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:9}
+
+  .cross,.bubble{position:fixed;translate:-50% -50%;pointer-events:none;z-index:10}
+  .cross svg{width:100%;height:100%;fill:var(--c);stroke:var(--card);stroke-width:2;stroke-linejoin:round}
+  .bubble{border-radius:50%;border:2px solid var(--c);
+    background:radial-gradient(circle at 30% 30%,var(--card) 0 12%,transparent 35%),color-mix(in srgb,var(--c) 25%,transparent)}
+  .bubble.shock{background:none}
+  @media (max-width:480px){ li{flex-wrap:wrap} .actions{width:100%;justify-content:flex-end} }
+  @media (prefers-reduced-motion:reduce){ *,*::before,*::after{transition:none!important;animation:none!important} }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="grow">
+      <h1>Focus Desk</h1>
+      <p id="note"></p>
+    </div>
+    <div class="ring" role="img" id="ring">
+      <svg width="64" height="64" viewBox="0 0 64 64" aria-hidden="true">
+        <circle cx="32" cy="32" r="27"/><circle class="val" cx="32" cy="32" r="27" pathLength="100"/>
+      </svg>
+      <span id="pct" aria-hidden="true">0%</span>
+    </div>
+    <button id="theme" aria-label="Toggle dark mode">◐</button>
+  </header>
+
+  <main>
+    <input id="search" type="search" placeholder="Search  ( / )" aria-label="Search tasks">
+    <form class="row" id="addTask">
+      <input name="text" placeholder="Add a task and press Enter" aria-label="New task" maxlength="300" autocomplete="off">
+      <select name="priority" aria-label="Priority">
+        <option value="">No priority</option><option>Low</option><option>Medium</option><option>High</option>
+      </select>
+      <select name="category" aria-label="Category">
+        <option value="">No category</option><option>Work</option><option>Personal</option><option>Errands</option>
+      </select>
+      <button class="primary">Add</button>
+    </form>
+    <div class="row" role="group" aria-label="Filter tasks">
+      <button class="chip" data-filter="all">All</button>
+      <button class="chip" data-filter="active">Active</button>
+      <button class="chip" data-filter="done">Completed</button>
+    </div>
+    <ul id="tasks" aria-label="Tasks"></ul>
+    <p class="empty" id="empty"></p>
+    <div class="tools">
+      <button id="clear">Clear Completed</button>
+      <label><input type="checkbox" id="confettiToggle"> Confetti</label>
+    </div>
+  </main>
+
+  <footer>Enter adds · / searches · Esc cancels · Alt + ↑↓ reorders</footer>
+</div>
+<div id="toast"><span id="toastMsg" role="status"></span><button id="undo">Undo</button></div>
+<canvas id="confetti" aria-hidden="true"></canvas>
+
+<script>
+"use strict";
+/* ===== Birthday message ===== */
+const NOTE = "Happy Birthday da Priyan! Built for calm, focused days.";
+
+const KEY = "focusDesk.v1";
+const PRIORITIES = ["Low", "Medium", "High"];
+const CATEGORIES = ["Work", "Personal", "Errands"];
+const $ = s => document.querySelector(s);
+const $$ = s => [...document.querySelectorAll(s)];
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+const today = () => new Date().toDateString();
+const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+/* ---------- State ---------- */
+let S = {
+  tasks: [], filter: "all", confetti: true, celebrated: "",
+  theme: matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"
+};
+try {
+  const saved = JSON.parse(localStorage.getItem(KEY));
+  if (saved && Array.isArray(saved.tasks)) S = { ...S, ...saved };
+} catch { /* storage unavailable or damaged: start fresh */ }
+
+function save() {
+  hideToast(); // an old Undo must never overwrite newer changes
+  try { localStorage.setItem(KEY, JSON.stringify(S)); }
+  catch { toast("Couldn't save in this browser."); }
+}
+const find = id => S.tasks.find(t => t.id === id);
+const rowOf = id => $$("li").find(l => l.dataset.id === id);
+
+/* ---------- Toast and undo ---------- */
+let toastTimer, undoFn = null;
+function toast(message, undo) {
+  clearTimeout(toastTimer);
+  undoFn = undo || null;
+  $("#toastMsg").textContent = message;
+  $("#undo").hidden = !undo;
+  $("#toast").classList.add("show");
+  toastTimer = setTimeout(hideToast, 6000);
+}
+function hideToast() { $("#toast").classList.remove("show"); undoFn = null; }
+$("#undo").onclick = () => {
+  const fn = undoFn;
+  hideToast();
+  if (fn) fn();
+};
+function undoable(message, change) {
+  const before = JSON.stringify(S.tasks);
+  change();
+  save(); render();
+  toast(message, () => { S.tasks = JSON.parse(before); save(); render(); });
+}
+
+/* ---------- Animation helpers ---------- */
+function enter(el) {
+  if (el && !calm()) el.animate(
+    [{ opacity: 0, transform: "translateY(-10px) scale(.98)" }, { opacity: 1, transform: "none" }],
+    { duration: 300, easing: "cubic-bezier(.34,1.56,.64,1)" });
+}
+function collapse(el) {
+  if (calm()) return Promise.resolve();
+  return el.animate(
+    [{ height: el.offsetHeight + "px", opacity: 1 },
+     { height: 0, opacity: 0, paddingTop: 0, paddingBottom: 0, marginBottom: 0, transform: "translateX(24px)" }],
+    { duration: 240, easing: "ease", fill: "forwards" }).finished;
+}
+
+/* ---------- Rendering (user text only goes through textContent) ---------- */
+function h(tag, props = {}, ...children) {
+  const el = Object.assign(document.createElement(tag), props);
+  el.append(...children);
+  return el;
+}
+function button(label, aria, act, onclick) {
+  const b = h("button", { type: "button", textContent: label, onclick });
+  b.setAttribute("aria-label", aria);
+  b.dataset.act = act;
+  return b;
+}
+function select(label, options, value) {
+  const s = h("select", {}, h("option", { value: "", textContent: "No " + label }),
+    ...options.map(o => h("option", { value: o, textContent: o })));
+  s.value = value;
+  s.setAttribute("aria-label", label);
+  return s;
+}
+
+const query = () => $("#search").value.trim().toLowerCase();
+const matches = t => `${t.text} ${t.category} ${t.priority}`.toLowerCase().includes(query());
+const passesFilter = t => S.filter === "all" || (S.filter === "done") === t.done;
+const visible = () => S.tasks.filter(t => matches(t) && passesFilter(t));
+
+let draggedId = null;
+
+function row(t, index, total) {
+  const id = t.id;
+  const li = h("li", { className: t.done ? "done" : "", draggable: true });
+  li.dataset.id = id;
+
+  const check = h("button", { type: "button", className: "check",
+    innerHTML: '<svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path pathLength="1" d="M5 12.5l4.5 4.5L19 7.5"/></svg>' });
+  check.setAttribute("role", "checkbox");
+  check.setAttribute("aria-checked", t.done);
+  check.setAttribute("aria-label", t.text);
+  check.dataset.act = "check";
+  check.onclick = () => toggle(id, li);
+
+  const body = h("div", { className: "grow" }, h("div", { className: "text", textContent: t.text, ondblclick: () => edit(id, li) }));
+  if (t.priority || t.category) {
+    const meta = h("div", { className: "meta" });
+    if (t.priority) meta.append(h("span", { className: "p-" + t.priority, textContent: "● " + t.priority }));
+    if (t.category) meta.append(h("span", { textContent: t.category }));
+    body.append(meta);
+  }
+
+  const up = button("↑", "Move up", "up", () => shift(id, -1));
+  const down = button("↓", "Move down", "down", () => shift(id, 1));
+  up.disabled = index === 0;
+  down.disabled = index === total - 1;
+  li.append(check, body, h("div", { className: "actions" }, up, down,
+    button("✎", "Edit", "edit", () => edit(id, li)),
+    button("✕", "Delete", "delete", () => remove(id, li))));
+
+  li.onkeydown = e => {
+    if (e.altKey && (e.key === "ArrowUp" || e.key === "ArrowDown")) {
+      e.preventDefault();
+      shift(id, e.key === "ArrowUp" ? -1 : 1);
+    }
+  };
+  li.ondragstart = e => {
+    draggedId = id;
+    e.dataTransfer.setData("text/plain", id);
+    li.classList.add("dragging");
+  };
+  li.ondragend = () => { draggedId = null; li.classList.remove("dragging"); };
+  li.ondragover = e => { if (draggedId) { e.preventDefault(); li.classList.add("over"); } };
+  li.ondragleave = () => li.classList.remove("over");
+  li.ondrop = e => {
+    e.preventDefault();
+    li.classList.remove("over");
+    if (draggedId) move(draggedId, id);
+  };
+  return li;
+}
+
+/* Re-renders the list, then slides moved rows into place */
+function render() {
+  const old = new Map($$("li").map(el => [el.dataset.id, el.getBoundingClientRect().top]));
+  document.documentElement.dataset.theme = S.theme;
+  $$("[data-filter]").forEach(b => b.setAttribute("aria-pressed", b.dataset.filter === S.filter));
+  $("#confettiToggle").checked = S.confetti;
+  const shown = visible();
+  $("#tasks").replaceChildren(...shown.map((t, i) => row(t, i, shown.length)));
+  updateEmpty();
+  updateProgress();
+
+  if (!calm()) $$("li").forEach(el => {
+    const from = old.get(el.dataset.id);
+    const dy = from - el.getBoundingClientRect().top;
+    if (from && dy) el.animate([{ transform: `translateY(${dy}px)` }, { transform: "none" }], { duration: 250, easing: "ease" });
+  });
+}
+
+function updateEmpty() {
+  $("#empty").textContent = $("#tasks").children.length ? "" :
+    query() ? "No matching tasks." : S.filter === "done" ? "Nothing completed yet." : "All clear. Add your next task above.";
+}
+
+/* "Today" means every open task plus the tasks finished today */
+const todaysTasks = () => S.tasks.filter(t => !t.done || t.doneAt === today());
+
+function updateProgress() {
+  const list = todaysTasks();
+  const p = list.length ? Math.round(list.filter(t => t.done).length / list.length * 100) : 0;
+  $("#ring .val").style.strokeDashoffset = 100 - p;
+  $("#pct").textContent = p + "%";
+  $("#ring").setAttribute("aria-label", `Today's tasks ${p}% complete`);
+}
+
+/* ---------- Actions ---------- */
+function toggle(id, li) {
+  const t = find(id);
+  if (!t) return;
+  t.done = !t.done;
+  t.doneAt = t.done ? today() : "";
+  li.classList.toggle("done", t.done);
+  li.querySelector(".check").setAttribute("aria-checked", t.done);
+  save();
+  updateProgress();
+  if (t.done) celebrate();
+  if (!passesFilter(t)) setTimeout(async () => {
+    const now = find(id);
+    if (!li.isConnected || !now || passesFilter(now)) return;
+    await collapse(li);
+    li.remove();
+    updateEmpty();
+  }, 450);
+}
+
+async function remove(id, li) {
+  if (li.dataset.leaving) return;
+  li.dataset.leaving = "1";
+  await collapse(li);
+  undoable("Task deleted", () => S.tasks = S.tasks.filter(t => t.id !== id));
+}
+
+function move(fromId, toId) {
+  const from = S.tasks.findIndex(t => t.id === fromId), to = S.tasks.findIndex(t => t.id === toId);
+  if (from < 0 || to < 0 || from === to) return;
+  S.tasks.splice(to, 0, S.tasks.splice(from, 1)[0]);
+  save();
+  render();
+}
+
+function shift(id, step) {
+  const shown = visible();
+  const other = shown[shown.findIndex(t => t.id === id) + step];
+  if (!other) return;
+  const act = document.activeElement.dataset.act || "check";
+  move(id, other.id);
+  const el = rowOf(id);
+  if (el) (el.querySelector(`[data-act="${act}"]:not(:disabled)`) || el.querySelector(".check")).focus();
+}
+
+function edit(id, li) {
+  const t = find(id);
+  if (!t || li.querySelector(".edit")) return;
+  li.draggable = false;
+  const input = h("input", { value: t.text, maxLength: 300 });
+  input.setAttribute("aria-label", "Edit text");
+  const pri = select("priority", PRIORITIES, t.priority);
+  const cat = select("category", CATEGORIES, t.category);
+  const box = h("form", { className: "edit grow" }, input, pri, cat,
+    h("button", { textContent: "Save", className: "primary" }));
+  li.querySelector(".grow").replaceWith(box);
+  input.focus();
+
+  let closed = false;
+  const close = keep => {
+    if (closed) return;
+    closed = true;
+    const now = find(id);
+    if (keep && now && input.value.trim()) {
+      now.text = input.value.trim();
+      now.priority = pri.value;
+      now.category = cat.value;
+      save();
+    }
+    render();
+    const btn = rowOf(id)?.querySelector('[data-act="edit"]');
+    if (btn && document.activeElement === document.body) btn.focus();
+  };
+  box.onsubmit = e => { e.preventDefault(); close(true); };
+  box.onkeydown = e => { if (e.key === "Escape") { e.preventDefault(); close(false); } };
+  box.onfocusout = () => setTimeout(() => { if (box.isConnected && !box.contains(document.activeElement)) close(true); }, 100);
+}
+
+$("#addTask").onsubmit = e => {
+  e.preventDefault();
+  const f = e.target.elements;
+  const text = f.text.value.trim();
+  if (!text) return;
+  const id = uid();
+  if (S.filter === "done") S.filter = "all";
+  S.tasks.unshift({ id, text, done: false, doneAt: "", priority: f.priority.value, category: f.category.value });
+  f.text.value = "";
+  $("#search").value = "";
+  save();
+  render();
+  enter(rowOf(id));
+  f.text.focus();
+};
+
+$$("[data-filter]").forEach(b => b.onclick = () => { S.filter = b.dataset.filter; save(); render(); });
+$("#search").oninput = render;
+$("#theme").onclick = () => { S.theme = S.theme === "dark" ? "light" : "dark"; save(); render(); };
+$("#confettiToggle").onchange = e => { S.confetti = e.target.checked; save(); };
+$("#clear").onclick = () => {
+  if (!S.tasks.some(t => t.done)) return toast("No completed tasks to clear.");
+  undoable("Completed tasks cleared", () => S.tasks = S.tasks.filter(t => !t.done));
+};
+
+/* ---------- Keyboard ---------- */
+document.addEventListener("keydown", e => {
+  const typing = e.target.matches('input:not([type="checkbox"]), textarea, select');
+  if (e.key === "/" && !typing) { e.preventDefault(); $("#search").focus(); }
+  if (e.key === "Escape" && e.target.id === "search") { e.target.value = ""; e.target.blur(); render(); }
+});
+
+/* ---------- Confetti: at most once a day ---------- */
+function celebrate() {
+  if (todaysTasks().some(t => !t.done) || S.celebrated === today()) return;
+  S.celebrated = today();
+  save();
+  toast("All done. Nicely played! 🎉");
+  if (!S.confetti || calm()) return;
+
+  const canvas = $("#confetti"), ctx = canvas.getContext("2d");
+  const w = canvas.width = innerWidth, ht = canvas.height = innerHeight;
+  const colors = ["#5b54d6", "#f0b955", "#6fd39b", "#ff8d82"];
+  const bits = Array.from({ length: 90 }, (_, i) => ({
+    x: w / 2, y: ht * .4, vx: (Math.random() - .5) * 12, vy: -Math.random() * 11 - 2, c: colors[i % 4]
+  }));
+  const start = performance.now();
+  let last = start;
+  requestAnimationFrame(function frame(now) {
+    const dt = Math.max(0, Math.min((now - last) / 16.7, 3));
+    last = now;
+    ctx.clearRect(0, 0, w, ht);
+    if (now - start > 1800) return;
+    ctx.globalAlpha = Math.max(0, Math.min(1, (1800 - (now - start)) / 500));
+    for (const b of bits) {
+      b.vy += .3 * dt; b.x += b.vx * dt; b.y += b.vy * dt;
+      ctx.fillStyle = b.c;
+      ctx.fillRect(b.x, b.y, 7, 10);
+    }
+    requestAnimationFrame(frame);
+  });
+}
+
+/* ---------- Bubbly cross burst on every button click ---------- */
+const BURST_COLORS = ["var(--accent)", "var(--low)", "var(--med)", "var(--high)"]; // follow light/dark theme
+const rand = (min, max) => min + Math.random() * (max - min);
+
+function spawn(cls, x, y, size, color, frames, options) {
+  const el = document.createElement("div");
+  el.className = cls;
+  el.setAttribute("aria-hidden", "true");
+  Object.assign(el.style, { left: x + "px", top: y + "px", width: size + "px", height: size + "px" });
+  el.style.setProperty("--c", color);
+  if (cls === "cross") el.innerHTML = '<svg viewBox="0 0 34 44"><path d="M13 2h8v10h11v8H21v22h-8V20H2v-8h11z"/></svg>';
+  document.body.append(el);
+  el.animate(frames, { fill: "both", ...options }).finished.then(() => el.remove());
+}
+const at = (dx, dy, scale, turn = 0) => `translate(${dx}px, ${dy}px) scale(${scale}) rotate(${turn}deg)`;
+
+document.addEventListener("click", e => {
+  const btn = e.target.closest("button");
+  if (!btn) return;
+  const r = btn.getBoundingClientRect();
+  const x = e.detail ? e.clientX : r.left + r.width / 2; // keyboard clicks have no pointer position
+  const y = e.detail ? e.clientY : r.top + r.height / 2;
+
+  if (calm()) return spawn("cross", x, y, 36, BURST_COLORS[0], [{ opacity: 1 }, { opacity: 0 }], { duration: 700 });
+  if (document.querySelectorAll(".cross, .bubble").length > 120) return; // keeps rapid clicking smooth
+
+  // Expanding ring at the click point
+  spawn("bubble shock", x, y, 30, BURST_COLORS[0],
+    [{ transform: at(0, 0, .2), opacity: 1 }, { transform: at(0, 0, 3.5), opacity: 0 }],
+    { duration: 500, easing: "ease-out" });
+
+  // Crosses burst outward, wobble, then float up
+  for (let i = 0; i < 14; i++) {
+    const angle = i / 14 * Math.PI * 2 + rand(-.2, .2), far = rand(50, 130);
+    const dx = Math.cos(angle) * far, dy = Math.sin(angle) * far, turn = rand(-35, 35);
+    spawn("cross", x, y, rand(18, 38), BURST_COLORS[i % 4], [
+      { transform: at(0, 0, 0), opacity: 1 },
+      { transform: at(dx * .8, dy * .8, 1.35, -turn), offset: .25 },
+      { transform: at(dx, dy, .85, turn), offset: .4 },
+      { transform: at(dx * 1.1, dy - 30, 1.1, -turn), opacity: 1, offset: .7 },
+      { transform: at(dx * 1.15, dy - 110, .5, turn), opacity: 0 }
+    ], { duration: rand(1100, 1700), delay: rand(0, 120), easing: "ease-out" });
+  }
+
+  // Bubbles drift upward and pop
+  for (let i = 0; i < 16; i++) {
+    const dx = rand(-90, 90), rise = rand(70, 190);
+    spawn("bubble", x, y, rand(8, 26), BURST_COLORS[i % 4], [
+      { transform: at(0, 0, 0), opacity: .9 },
+      { transform: at(dx * .7, -rise * .4, 1.15), offset: .35 },
+      { transform: at(dx * .5, -rise * .7, .9), offset: .65 },
+      { transform: at(dx, -rise, 1), opacity: .8, offset: .9 },
+      { transform: at(dx, -rise, 1.8), opacity: 0 }
+    ], { duration: rand(900, 1600), delay: rand(0, 250), easing: "ease-out" });
+  }
+}, true);
+
+/* ---------- Start ---------- */
+$("#note").textContent = NOTE;
+document.addEventListener("visibilitychange", () => { if (!document.hidden) updateProgress(); });
+render();
+</script>
+</body>
+</html>
